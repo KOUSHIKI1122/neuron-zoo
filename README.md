@@ -6,6 +6,8 @@ Five neurons, one equation, five totally different personalities. Built on Izhik
 
 ## Run it
 
+[**Try it live →**](https://koushiki1122.github.io/neuron-zoo/)
+
     pip install numpy matplotlib
     python zoo.py
 
