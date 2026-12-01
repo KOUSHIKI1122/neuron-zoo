@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neuron Zoo</title>
+<style>
+:root{--bg:#0d1117;--panel:#161b22;--ink:#e6edf3;--mute:#8b949e;--line:#30363d;--pink:#ff7eb6;--lav:#b794f6;--mint:#7ee8c7;--peach:#ffb86b;--sky:#79c0ff}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:980px;margin:0 auto;padding:32px 16px 60px}
+h1{margin:0 0 6px;font-size:clamp(1.8rem,5vw,2.6rem);letter-spacing:-.02em;color:var(--pink)}
+h2{font-size:1.1rem;margin:30px 0 8px}
+.lead{color:var(--mute);max-width:64ch;margin:0 0 22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.card h3{margin:0;font-size:1rem}
+.card .tag{color:var(--mute);font-size:.85rem;font-style:italic;margin:2px 0 8px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))}
+.grid3{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.v1grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.bank{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.bank div{font-size:.72rem;color:var(--mute);text-align:center}
+.bank canvas{image-rendering:pixelated}
+.legend-labels{display:flex;justify-content:space-between;color:var(--mute);font-size:.78rem}
+canvas{width:100%;height:auto;display:block;border-radius:6px}
+.controls{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;margin:16px 0}
+button{font:inherit;font-weight:600;cursor:pointer;border-radius:8px;padding:9px 16px;border:1px solid var(--line);background:transparent;color:var(--ink)}
+button:hover{border-color:var(--pink)}
+button.primary{background:var(--pink);border-color:var(--pink);color:#1a0b13}
+button:disabled{opacity:.6;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+label{display:flex;align-items:center;gap:10px;color:var(--mute);font-size:.92rem}
+label output{color:var(--ink);min-width:3.4em;font-variant-numeric:tabular-nums}
+input[type=range]{accent-color:var(--pink);width:150px}
+select{font:inherit;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 10px}
+ul{color:var(--mute);padding-left:1.2em}
+li{margin:4px 0}
+.note{color:var(--mute);max-width:68ch}
+.mono,code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.eq{color:var(--lav);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;font-size:.92rem;margin:8px 0 0}
+table{border-collapse:collapse;width:100%;max-width:560px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);color:var(--mute)}
+th{color:var(--ink)}
+</style>
+</head>
+<body>
+<main>
+<h1>Neuron Zoo</h1>
+<p class="lead">Five neurons, one equation, five totally different personalities. Built on Izhikevich's 2003 spiking neuron model, where changing just four numbers turns a calm cortical cell into a rapid-fire chatterer.</p>
+<div class="grid" id="zoo"></div>
+
+<h2>Build your own neuron</h2>
+<div class="card">
+  <div class="controls" style="margin-top:0">
+    <label for="preset">Start from <select id="preset"></select></label>
+  </div>
+  <canvas id="mine"></canvas>
+  <div class="controls" id="sliders"></div>
+</div>
+
+<h2>The model</h2>
+<p class="eq">v' = 0.04v² + 5v + 140 − u + I
+u' = a(bv − u)
+if v ≥ 30 mV:  v ← c,  u ← u + d</p>
+<ul>
+  <li><b>a</b>: how fast the recovery variable u reacts</li>
+  <li><b>b</b>: how sensitive u is to the membrane voltage</li>
+  <li><b>c</b>: voltage reset after a spike</li>
+  <li><b>d</b>: how much u jumps after a spike (this controls adaptation)</li>
+  <li><b>I</b>: the input current, switched on at 20 ms</li>
+</ul>
+<p class="note">Try c = -45 for wilder bursting.</p>
+
+<script>
+const $ = id => document.getElementById(id);
+const ZOO = [
+  ["Regular spiking", "the chill cortical workhorse", [0.02, 0.2, -65, 8], 14, "#ff7eb6"],
+  ["Intrinsically bursting", "opens with a flurry, then settles", [0.02, 0.2, -55, 4], 10, "#b794f6"],
+  ["Chattering", "rapid-fire mini bursts", [0.02, 0.2, -50, 2], 10, "#7ee8c7"],
+  ["Fast spiking", "the inhibitory speed demon", [0.1, 0.2, -65, 2], 10, "#ffb86b"],
+  ["Low-threshold spiking", "slow to start, steady beat", [0.02, 0.25, -65, 2], 10, "#79c0ff"]
+];
+
+// Euler-integrate the Izhikevich neuron. Returns voltage (mV) every dt ms.
+function simulate(p, I, T = 200, dt = 0.25, tOn = 20) {
+  const [a, b, c, d] = p;
+  const n = Math.floor(T / dt);
+  let v = -65, u = b * -65;
+  const vs = new Float32Array(n);
+  for (let k = 0; k < n; k++) {
+    const iin = k * dt >= tOn ? I : 0;
+    v += dt * (0.04 * v * v + 5 * v + 140 - u + iin);
+    u += dt * a * (b * v - u);
+    if (v >= 30) { vs[k] = 30; v = c; u += d; }
+    else vs[k] = v;
+  }
+  return vs;
+}
+
+const W = 640, H = 230, ML = 44, MR = 12, MT = 10, MB = 30, DT = 0.25;
+function draw(canvas, vs, color) {
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext("2d");
+  g.fillStyle = "#161b22"; g.fillRect(0, 0, W, H);
+  const X = i => ML + (i * DT / 200) * (W - ML - MR);
+  const Y = v => MT + (58 - v) / (58 + 85) * (H - MT - MB);
+  g.font = "11px system-ui, sans-serif";
+  g.lineWidth = 1;
+  for (const v of [-80, -40, 0, 40]) {
+    g.strokeStyle = "#21262d";
+    g.beginPath(); g.moveTo(ML, Y(v)); g.lineTo(W - MR, Y(v)); g.stroke();
+    g.fillStyle = "#8b949e"; g.textAlign = "right"; g.fillText(String(v), ML - 6, Y(v) + 4);
+  }
+  g.textAlign = "center"; g.fillStyle = "#8b949e";
+  for (const t of [0, 50, 100, 150, 200]) g.fillText(String(t), ML + (t / 200) * (W - ML - MR), H - 12);
+  g.textAlign = "left"; g.fillText("mV", 6, 14);
+  g.textAlign = "right"; g.fillText("time (ms)", W - MR, H - 1);
+  g.lineJoin = "round"; g.lineCap = "round"; g.strokeStyle = color;
+  for (const [lw, alpha] of [[7, 0.06], [4, 0.12], [2.2, 0.25], [1.2, 1]]) {
+    g.globalAlpha = alpha; g.lineWidth = lw;
+    g.beginPath();
+    for (let i = 0; i < vs.length; i++) { if (i) g.lineTo(X(i), Y(vs[i])); else g.moveTo(X(i), Y(vs[i])); }
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+}
+
+const zoo = $("zoo");
+ZOO.forEach(([name, tag, p, I, color]) => {
+  const card = document.createElement("div"); card.className = "card";
+  const h = document.createElement("h3"); h.textContent = name; h.style.color = color;
+  const tg = document.createElement("div"); tg.className = "tag"; tg.textContent = tag;
+  const cv = document.createElement("canvas");
+  const pr = document.createElement("div"); pr.className = "mono";
+  pr.style.cssText = "color:#8b949e;font-size:.8rem;margin-top:6px";
+  pr.textContent = `a=${p[0]}  b=${p[1]}  c=${p[2]}  d=${p[3]}  I=${I}`;
+  card.append(h, tg, cv, pr); zoo.append(card);
+  draw(cv, simulate(p, I), color);
+});
+
+// "Build your own" panel
+const SL = [["a", 0.01, 0.12, 0.005], ["b", 0.1, 0.3, 0.01], ["c", -70, -40, 1], ["d", 0, 10, 0.5], ["I", 0, 25, 0.5]];
+const cur = { a: 0.02, b: 0.2, c: -65, d: 8, I: 14 };
+const inputs = {};
+SL.forEach(([k, min, max, step]) => {
+  const lab = document.createElement("label");
+  const inp = document.createElement("input");
+  inp.type = "range"; inp.min = min; inp.max = max; inp.step = step; inp.value = cur[k];
+  const out = document.createElement("output"); out.textContent = cur[k];
+  inp.oninput = () => { cur[k] = Number(inp.value); out.textContent = cur[k]; update(); };
+  lab.append(k, inp, out);
+  $("sliders").append(lab);
+  inputs[k] = { inp, out };
+});
+function update() { draw($("mine"), simulate([cur.a, cur.b, cur.c, cur.d], cur.I), "#ff7eb6"); }
+function setCur(p, I) {
+  [cur.a, cur.b, cur.c, cur.d] = p; cur.I = I;
+  for (const k in inputs) { inputs[k].inp.value = cur[k]; inputs[k].out.textContent = cur[k]; }
+  update();
+}
+ZOO.forEach(z => { const o = document.createElement("option"); o.textContent = z[0]; $("preset").append(o); });
+$("preset").onchange = () => { const z = ZOO[$("preset").selectedIndex]; setCur(z[2], z[3]); };
+setCur(ZOO[0][2], ZOO[0][3]);
+</script>
+
+</main>
+</body>
+</html>
