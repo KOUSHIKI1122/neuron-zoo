@@ -8,9 +8,7 @@ Five neurons, one equation, five totally different personalities. Built on Izhik
 
 [**Try it live →**](https://koushiki1122.github.io/neuron-zoo/)
 
-    pip install numpy matplotlib
-    python zoo.py
-
+   
 ## Play with it
 
 Edit the `(a, b, c, d)` values in `ZOO` inside `zoo.py`, or add your own entry. Try `c = -45` for wilder bursting.
